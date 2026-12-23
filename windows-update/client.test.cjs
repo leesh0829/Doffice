@@ -146,3 +146,38 @@ test('pinned real electron-updater parses generated-style metadata and uses boun
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test('portable preflight waits for flush; rejected/timeout flush aborts before authorization even on later quit', async () => {
+  const original = process.platform; Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  const resources = process.resourcesPath;
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'transaction-test-')); process.resourcesPath = directory;
+  try {
+    const fixture = { ...info, format: 'zip', assetUrl: info.assetUrl.replace('app-setup.exe', 'app.zip') };
+    let orders = [], release, prepared;
+    const reached = new Promise(resolve => { prepared = resolve; });
+    const flush = new Promise(resolve => { release = resolve; });
+    const app = Object.assign(new EventEmitter(), { isPackaged:true, getVersion:()=> '1.1.0', getPath:()=>directory, quit:()=>{ orders.push('quit'); app.emit('before-quit'); } });
+    const Menu={getApplicationMenu:()=>null, buildFromTemplate:items=>({items}),setApplicationMenu(){}};
+    const dialog={showMessageBox:async()=>({response:0})};
+    const deps={transfer:async(url,cap,signal,dest)=> {if(dest){await fs.writeFile(dest,body); return body.length;} return Buffer.from(JSON.stringify(url.includes('api.github.com')?[{tag_name:'desktop-v1.2.0'}]:fixture));}, preparePortable:async()=> { orders.push('ready');prepared();return {authorize(){orders.push('authorize');},async abort(){orders.push('abort');}}; }};
+    const config={...cfg,zipOnly:true,beforeInstall:async()=>{orders.push('flush');await flush;orders.push('flushed');}};
+    const updates=installUpdates({app,Menu,dialog},config,deps); const pending=updates.check(); await reached;
+    await new Promise(resolve=>setImmediate(resolve)); assert.deepEqual(orders,['ready','flush']); release(); await pending;
+    assert.deepEqual(orders,['ready','flush','flushed','authorize','quit']);
+    orders=[];config.beforeInstall=async()=>{throw Error('disk write failed');}; await updates.check();
+    app.emit('before-quit'); assert.deepEqual(orders,['ready','abort']);
+    orders=[];config.beforeInstall=async()=>new Promise(()=>{});config.flushTimeoutMs=10; await updates.check();app.emit('before-quit'); assert.deepEqual(orders,['ready','abort']);
+    assert.equal((await fs.readdir(directory)).filter(name=>name.startsWith('desktop-update-')).length,0); // Mock committed transaction has no active helper/recovery record and is reaped.
+  } finally {Object.defineProperty(process,'platform',{value:original,configurable:true});process.resourcesPath=resources;await fs.rm(directory,{recursive:true,force:true});}
+});
+test('staging retention preserves active work and at most one bounded-age recovery', async()=>{
+  const {cleanupStages}=require('./client.cjs');const dir=await fs.mkdtemp(path.join(os.tmpdir(),'stage-policy-'));
+  try {
+    for(const name of ['desktop-update-old','desktop-update-new','desktop-update-active','desktop-update-abandoned']){await fs.mkdir(path.join(dir,name));}
+    for(const name of ['old','new'])await fs.writeFile(path.join(dir,'desktop-update-'+name,'result.txt'),'recovery');
+    await fs.writeFile(path.join(dir,'desktop-update-active','active'),'active');
+    const earlier=new Date(Date.now()-10000);await fs.utimes(path.join(dir,'desktop-update-old'),earlier,earlier);
+    await cleanupStages(dir);assert.deepEqual((await fs.readdir(dir)).sort(),['desktop-update-active','desktop-update-new']);
+    await cleanupStages(dir,Date.now()+8*86400000);assert.equal((await fs.readdir(dir)).length,0);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

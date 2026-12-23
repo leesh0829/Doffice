@@ -3629,11 +3629,12 @@ app.whenReady().then(async () => {
   createWindow();
   const { installUpdates } = require(path.join(app.getAppPath(), "windows-update/client.cjs"));
   const updateConfig = require(path.join(app.getAppPath(), "windows-update/config.json"));
-  installUpdates({ app, dialog, Menu, BrowserWindow }, { ...updateConfig, beforeInstall: async () => {
+  installUpdates({ app, dialog, Menu, BrowserWindow }, { ...updateConfig, beforeInstall: async (signal) => {
     await flushPersistedSessions();
     await stopAutomationServer();
+    signal.throwIfAborted();
     updateInstallReady = true;
-  }});
+  }, installAborted: () => { updateInstallReady = false; }});
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
