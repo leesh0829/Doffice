@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { t, tf } from "../src/localizationCatalog";
 
 const execFileAsync = promisify(execFile);
+let updateInstallReady = false;
 
 let mainWindow = null;
 let workerIndex = 0;
@@ -3606,6 +3607,7 @@ function createWindow() {
     minHeight: 720,
     backgroundColor: "#090d12",
     title: "Doffice for Windows",
+    icon: path.join(process.resourcesPath, "app-icon.ico"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -3625,6 +3627,13 @@ app.whenReady().then(async () => {
     console.error("Failed to start automation server", error);
   });
   createWindow();
+  const { installUpdates } = require(path.join(app.getAppPath(), "windows-update/client.cjs"));
+  const updateConfig = require(path.join(app.getAppPath(), "windows-update/config.json"));
+  installUpdates({ app, dialog, Menu, BrowserWindow }, { ...updateConfig, beforeInstall: async () => {
+    await flushPersistedSessions();
+    await stopAutomationServer();
+    updateInstallReady = true;
+  }});
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -3640,6 +3649,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", (event) => {
+  if (updateInstallReady) return;
   event.preventDefault();
   void flushPersistedSessions()
     .catch((error) => {

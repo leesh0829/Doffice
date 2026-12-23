@@ -1,6 +1,6 @@
 {
   "name": "doffice-windows",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Doffice Windows desktop application",
   "author": "Hygino",
@@ -11,7 +11,8 @@
     "dist:win": "npm run build && node ./node_modules/electron-builder/cli.js --win nsis",
     "pack:win": "npm run build && node ./node_modules/electron-builder/cli.js --win portable",
     "start": "npm run build && node ./node_modules/electron/cli.js .",
-    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit && node ./node_modules/typescript/bin/tsc -p tsconfig.node.json --noEmit"
+    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit && node ./node_modules/typescript/bin/tsc -p tsconfig.node.json --noEmit",
+    "test:updates": "node --test windows-update/client.test.cjs"
   },
   "build": {
     "appId": "com.hygino.doffice.windows",
@@ -23,7 +24,8 @@
       "dist/**/*",
       "dist-electron/**/*",
       "index.html",
-      "package.json"
+      "package.json",
+      "windows-update/**/*"
     ],
     "extraMetadata": {
       "main": "dist-electron/electron/main.js"
@@ -53,12 +55,30 @@
       "uninstallerIcon": "build/app-icon.ico",
       "installerHeaderIcon": "build/app-icon.ico",
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    }
+      "createStartMenuShortcut": true,
+      "artifactName": "${productName}-${version}-setup.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/leesh0829/Doffice/releases/latest/download/"
+      }
+    ],
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "build/app-icon.ico",
+        "to": "app-icon.ico"
+      }
+    ]
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "electron-updater": "6.8.11",
+    "builder-util-runtime": "9.7.0"
   },
   "optionalDependencies": {
     "@rollup/rollup-win32-x64-msvc": "4.60.1"

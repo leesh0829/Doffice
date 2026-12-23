@@ -1,0 +1,6 @@
+{
+  "applicationId": "com.hygino.doffice.windows",
+  "repository": "leesh0829/Doffice",
+  "tagPrefix": "windows-v",
+  "zipOnly": false
+}
